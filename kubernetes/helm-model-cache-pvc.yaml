@@ -1,0 +1,19 @@
+# Persistent Volume Claim for Reranking Model Cache
+# This should be created BEFORE deploying Open WebUI via Helm
+# kubectl apply -f helm-model-cache-pvc.yaml -n open-webui
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: open-webui-model-cache-pvc
+  namespace: open-webui
+  labels:
+    app: open-webui
+    component: model-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi  # Adjust based on model sizes
+  # storageClassName: ""  # Uncomment and specify if not using default storage class

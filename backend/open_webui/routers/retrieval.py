@@ -237,6 +237,26 @@ class SearchForm(BaseModel):
     queries: List[str]
 
 
+class RerankRequest(BaseModel):
+    model: str
+    query: str
+    documents: List[str]
+    top_n: Optional[int] = None
+    return_documents: Optional[bool] = False
+
+
+class RerankResult(BaseModel):
+    index: int
+    relevance_score: float
+    document: Optional[str] = None
+
+
+class RerankResponse(BaseModel):
+    model: str
+    results: List[RerankResult]
+    usage: Optional[dict] = None
+
+
 @router.get("/")
 async def get_status(request: Request):
     return {
@@ -249,6 +269,125 @@ async def get_status(request: Request):
         "RAG_RERANKING_MODEL": request.app.state.config.RAG_RERANKING_MODEL,
         "RAG_EMBEDDING_BATCH_SIZE": request.app.state.config.RAG_EMBEDDING_BATCH_SIZE,
         "ENABLE_ASYNC_EMBEDDING": request.app.state.config.ENABLE_ASYNC_EMBEDDING,
+    }
+
+
+@router.post("/rerank")
+async def rerank_documents(
+    request: Request,
+    form_data: RerankRequest,
+    user=Depends(get_verified_user)
+):
+    """
+    Rerank documents based on relevance to a query.
+    
+    Compatible with Cohere's rerank API format for easy integration.
+    """
+    try:
+        # Check if reranking is enabled
+        if not request.app.state.config.ENABLE_RAG_HYBRID_SEARCH:
+            raise HTTPException(
+                status_code=400,
+                detail="Reranking is not enabled. Please enable hybrid search in settings."
+            )
+        
+        # Check if reranking function is available
+        if not request.app.state.RERANKING_FUNCTION:
+            raise HTTPException(
+                status_code=503,
+                detail="Reranking model not loaded. Please configure a reranking model in admin settings."
+            )
+        
+        # Validate input
+        if not form_data.documents or len(form_data.documents) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="No documents provided for reranking"
+            )
+        
+        if not form_data.query or form_data.query.strip() == "":
+            raise HTTPException(
+                status_code=400,
+                detail="Query cannot be empty"
+            )
+        
+        log.info(f"Reranking {len(form_data.documents)} documents for query: {form_data.query[:50]}...")
+        
+        # Call the reranking function
+        try:
+            scores = await run_in_threadpool(
+                request.app.state.RERANKING_FUNCTION,
+                form_data.query,
+                [Document(page_content=doc) for doc in form_data.documents],
+                user
+            )
+        except Exception as e:
+            log.error(f"Error calling reranking function: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Reranking failed: {str(e)}"
+            )
+        
+        if scores is None:
+            raise HTTPException(
+                status_code=500,
+                detail="Reranking function returned no scores"
+            )
+        
+        # Create results with scores and original indices
+        results = []
+        for idx, score in enumerate(scores):
+            result = RerankResult(
+                index=idx,
+                relevance_score=float(score)
+            )
+            if form_data.return_documents:
+                result.document = form_data.documents[idx]
+            results.append(result)
+        
+        # Sort by relevance score (descending)
+        results.sort(key=lambda x: x.relevance_score, reverse=True)
+        
+        # Apply top_n filter if specified
+        if form_data.top_n is not None and form_data.top_n > 0:
+            results = results[:form_data.top_n]
+        
+        # Prepare response
+        response = RerankResponse(
+            model=form_data.model or request.app.state.config.RAG_RERANKING_MODEL.value or "unknown",
+            results=results,
+            usage={
+                "total_documents": len(form_data.documents),
+                "returned_documents": len(results)
+            }
+        )
+        
+        log.info(f"Reranking completed: returned {len(results)} results")
+        
+        return response
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception(f"Unexpected error in rerank endpoint: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=ERROR_MESSAGES.DEFAULT(e)
+        )
+
+
+@router.get("/rerank/config")
+async def get_rerank_config(request: Request, user=Depends(get_admin_user)):
+    """
+    Get current reranking configuration.
+    """
+    return {
+        "status": True,
+        "enabled": request.app.state.config.ENABLE_RAG_HYBRID_SEARCH,
+        "engine": request.app.state.config.RAG_RERANKING_ENGINE.value,
+        "model": request.app.state.config.RAG_RERANKING_MODEL.value,
+        "external_url": request.app.state.config.RAG_EXTERNAL_RERANKER_URL.value if request.app.state.config.RAG_RERANKING_ENGINE.value == "external" else None,
+        "available": request.app.state.RERANKING_FUNCTION is not None
     }
 
 

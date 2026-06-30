@@ -2,7 +2,10 @@ resources:
   - open-webui.yaml
   - ollama-service.yaml
   - ollama-statefulset.yaml
+  - webui-configmap.yaml
+  - webui-secrets.yaml
   - webui-deployment.yaml
   - webui-service.yaml
   - webui-ingress.yaml
   - webui-pvc.yaml
+  - webui-model-cache-pvc.yaml

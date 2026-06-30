@@ -1,0 +1,183 @@
+# Helm Values for Open WebUI with Rerank Endpoint
+# Use with the official Open WebUI Helm chart: https://helm.openwebui.com
+# 
+# Deploy via Rancher:
+# 1. Go to Apps > Charts
+# 2. Select "Open WebUI" chart
+# 3. Paste these values in the YAML editor
+# 4. Click Install
+#
+# Or via Helm CLI:
+# helm repo add open-webui https://helm.openwebui.com
+# helm repo update
+# helm install open-webui open-webui/open-webui -n open-webui --create-namespace -f helm-values-rerank.yaml
+
+# Image configuration
+image:
+  repository: ghcr.io/open-webui/open-webui
+  tag: main  # or 'cuda' for GPU support
+  pullPolicy: IfNotPresent
+
+# Resources - Increased for reranking models
+resources:
+  requests:
+    cpu: 1000m
+    memory: 2Gi
+  limits:
+    cpu: 4000m
+    memory: 8Gi
+
+# For GPU-enabled reranking (if using CUDA image)
+# tolerations: []
+# nodeSelector: {}
+# affinity: {}
+
+# Persistence for application data
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClass: ""  # Use default storage class, or specify your storage class
+  accessModes:
+    - ReadWriteOnce
+
+# Additional persistence for model cache
+extraVolumes:
+  - name: model-cache
+    persistentVolumeClaim:
+      claimName: open-webui-model-cache-pvc
+
+extraVolumeMounts:
+  - name: model-cache
+    mountPath: /app/backend/data/cache/embedding/models
+
+# Environment variables for reranking
+env:
+  # Basic configuration
+  - name: OLLAMA_BASE_URL
+    value: "http://ollama.open-webui.svc.cluster.local:11434"
+  
+  # Reranking Configuration
+  - name: ENABLE_RAG_HYBRID_SEARCH
+    value: "true"
+  
+  - name: RAG_RERANKING_ENGINE
+    value: ""  # Empty for internal (CrossEncoder/ColBERT), "external" for external service
+  
+  - name: RAG_RERANKING_MODEL
+    value: "cross-encoder/ms-marco-MiniLM-L-6-v2"  # Default internal model
+    # Alternative models:
+    # - "cross-encoder/ms-marco-MiniLM-L-12-v2" (better accuracy, ~120MB)
+    # - "cross-encoder/ms-marco-TinyBERT-L-2-v2" (fastest, ~35MB)
+    # - "jinaai/jina-colbert-v2" (high accuracy, larger model)
+  
+  - name: RAG_RERANKING_MODEL_AUTO_UPDATE
+    value: "true"
+  
+  - name: RAG_RERANKING_MODEL_TRUST_REMOTE_CODE
+    value: "true"
+  
+  # For external reranker (e.g., Cohere, Jina AI)
+  # Uncomment and configure if using external service:
+  # - name: RAG_EXTERNAL_RERANKER_URL
+  #   value: "https://api.cohere.ai/v1/rerank"
+  # - name: RAG_EXTERNAL_RERANKER_API_KEY
+  #   valueFrom:
+  #     secretKeyRef:
+  #       name: reranker-secrets
+  #       key: api-key
+
+# Service configuration
+service:
+  type: ClusterIP  # Or LoadBalancer, NodePort depending on your setup
+  port: 8080
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: "nginx"  # Or your ingress class
+  annotations:
+    # Increase body size for rerank endpoint with many documents
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    # Optional: Enable TLS
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # Optional: Rate limiting
+    # nginx.ingress.kubernetes.io/limit-rps: "10"
+  hosts:
+    - host: open-webui.example.com  # Change to your domain
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  # tls:
+  #   - secretName: open-webui-tls
+  #     hosts:
+  #       - open-webui.example.com
+
+# Ollama configuration (if deploying Ollama alongside)
+ollama:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 30Gi
+  resources:
+    requests:
+      cpu: 2000m
+      memory: 4Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+
+# Autoscaling (optional)
+autoscaling:
+  enabled: false  # Enable for production with multiple replicas
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# Pod annotations for monitoring
+podAnnotations: {}
+  # prometheus.io/scrape: "true"
+  # prometheus.io/port: "8080"
+  # prometheus.io/path: "/metrics"
+
+# Security context
+podSecurityContext: {}
+  # fsGroup: 2000
+
+securityContext: {}
+  # capabilities:
+  #   drop:
+  #   - ALL
+  # readOnlyRootFilesystem: true
+  # runAsNonRoot: true
+  # runAsUser: 1000
+
+# Liveness and readiness probes
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 15
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Node affinity for GPU nodes (if using CUDA image)
+# nodeSelector:
+#   cloud.google.com/gke-accelerator: nvidia-tesla-t4
+
+# Tolerations for GPU nodes
+# tolerations:
+#   - key: "nvidia.com/gpu"
+#     operator: "Exists"
+#     effect: "NoSchedule"

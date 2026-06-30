@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: open-webui-config
+  namespace: open-webui
+data:
+  # Reranking configuration
+  ENABLE_RAG_HYBRID_SEARCH: "true"
+  RAG_RERANKING_ENGINE: ""  # Empty for internal, "external" for external service
+  RAG_RERANKING_MODEL: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  RAG_RERANKING_MODEL_AUTO_UPDATE: "true"
+  RAG_RERANKING_MODEL_TRUST_REMOTE_CODE: "true"
+  RAG_EXTERNAL_RERANKER_URL: ""  # Set if using external reranker like Cohere

@@ -20,19 +20,77 @@ spec:
         - containerPort: 8080
         resources:
           requests:
-            cpu: "500m"
-            memory: "500Mi"
-          limits:
             cpu: "1000m"
-            memory: "1Gi"
+            memory: "2Gi"
+          limits:
+            cpu: "4000m"
+            memory: "8Gi"
         env:
         - name: OLLAMA_BASE_URL
           value: "http://ollama-service.open-webui.svc.cluster.local:11434"
+        
+        # Reranking Configuration
+        - name: ENABLE_RAG_HYBRID_SEARCH
+          valueFrom:
+            configMapKeyRef:
+              name: open-webui-config
+              key: ENABLE_RAG_HYBRID_SEARCH
+              optional: true
+        
+        - name: RAG_RERANKING_ENGINE
+          valueFrom:
+            configMapKeyRef:
+              name: open-webui-config
+              key: RAG_RERANKING_ENGINE
+              optional: true
+        
+        - name: RAG_RERANKING_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: open-webui-config
+              key: RAG_RERANKING_MODEL
+              optional: true
+        
+        - name: RAG_RERANKING_MODEL_AUTO_UPDATE
+          valueFrom:
+            configMapKeyRef:
+              name: open-webui-config
+              key: RAG_RERANKING_MODEL_AUTO_UPDATE
+              optional: true
+        
+        - name: RAG_RERANKING_MODEL_TRUST_REMOTE_CODE
+          valueFrom:
+            configMapKeyRef:
+              name: open-webui-config
+              key: RAG_RERANKING_MODEL_TRUST_REMOTE_CODE
+              optional: true
+        
+        - name: RAG_EXTERNAL_RERANKER_URL
+          valueFrom:
+            configMapKeyRef:
+              name: open-webui-config
+              key: RAG_EXTERNAL_RERANKER_URL
+              optional: true
+        
+        - name: RAG_EXTERNAL_RERANKER_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: open-webui-secrets
+              key: RAG_EXTERNAL_RERANKER_API_KEY
+              optional: true
+        
         tty: true
         volumeMounts:
         - name: webui-volume
           mountPath: /app/backend/data
+        # Model cache volume for reranking models
+        - name: model-cache
+          mountPath: /app/backend/data/cache/embedding/models
+      
       volumes:
       - name: webui-volume
         persistentVolumeClaim:
-          claimName: open-webui-pvc          
+          claimName: open-webui-pvc
+      - name: model-cache
+        persistentVolumeClaim:
+          claimName: open-webui-model-cache-pvc          

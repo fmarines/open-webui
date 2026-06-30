@@ -3,9 +3,13 @@ kind: Ingress
 metadata:
   name: open-webui-ingress
   namespace: open-webui
-  #annotations:
+  annotations:
     # Use appropriate annotations for your Ingress controller, e.g., for NGINX:
     # nginx.ingress.kubernetes.io/rewrite-target: /
+    # Increase body size for rerank endpoint (many documents)
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    # Optional: Add rate limiting for rerank endpoint
+    # nginx.ingress.kubernetes.io/limit-rps: "10"
 spec:
   rules:
   - host: open-webui.minikube.local

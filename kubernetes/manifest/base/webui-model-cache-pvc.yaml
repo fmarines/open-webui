@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: open-webui-model-cache-pvc
+  namespace: open-webui
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi  # Adjust based on model sizes (CrossEncoder ~300MB, larger models need more)
+  # storageClassName: standard  # Uncomment and set your storage class if needed
